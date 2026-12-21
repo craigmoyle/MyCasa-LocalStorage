@@ -3,6 +3,7 @@ package route
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -41,6 +42,10 @@ func TestV2LoopbackSkipper(t *testing.T) {
 
 			if got := rec.Code == http.StatusUnauthorized; got != tt.wantAuth {
 				t.Fatalf("status %d, JWT enforced = %v, want %v", rec.Code, got, tt.wantAuth)
+			}
+
+			if tt.wantAuth && strings.TrimSpace(rec.Body.String()) != `{"message":"Unauthorized"}` {
+				t.Fatalf("unexpected 401 body: %s", rec.Body.String())
 			}
 		})
 	}

@@ -84,6 +84,10 @@ func InitV2Router() http.Handler {
 
 			return claims, nil
 		},
+		// keep the response body the previous (echo < 4.16) middleware produced
+		ErrorHandler: func(c echo.Context, err error) error {
+			return echo.ErrUnauthorized
+		},
 		TokenLookupFuncs: []echo_middleware.ValuesExtractor{
 			func(c echo.Context) ([]string, error) {
 				return []string{c.Request().Header.Get(echo.HeaderAuthorization)}, nil
