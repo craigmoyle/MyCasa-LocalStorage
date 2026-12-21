@@ -54,6 +54,6 @@ NAME=linux-amd64-casaos-local-storage-${VERSION}.tar.gz
 ) >"${OUT}/${NAME}"
 
 (cd "${OUT}" && sha256sum "${NAME}" >"${NAME}.sha256")
-go version -m "${STAGE}/build/sysroot/usr/bin/casaos-local-storage" | head -1
+go version -m "${STAGE}/build/sysroot/usr/bin/casaos-local-storage" | sed -n 1p
 ls -l "${OUT}"
 cat "${OUT}/${NAME}.sha256"
