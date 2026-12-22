@@ -2,39 +2,39 @@ package command
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"os/exec"
+	"strings"
 	"time"
 )
 
-func OnlyExec(cmdStr string) (string, error) {
-	cmd := exec.Command("/bin/bash", "-c", cmdStr)
+// Runner runs one external program and returns its stdout. Tests replace DefaultRunner.
+type Runner func(ctx context.Context, name string, args ...string) ([]byte, error)
+
+// DefaultRunner is the single place that starts external programs.
+var DefaultRunner Runner = execRunner
+
+func execRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
 	println(cmd.String())
-	buf, err := cmd.CombinedOutput()
-	println(string(buf))
+	out, err := cmd.Output()
+	if exitErr, ok := err.(*exec.ExitError); ok && len(exitErr.Stderr) > 0 {
+		return out, errors.New(strings.TrimSpace(string(exitErr.Stderr)))
+	}
+	return out, err
+}
+
+// OnlyExec runs cmdStr through bash. Only for constant strings: never pass user input.
+func OnlyExec(cmdStr string) (string, error) {
+	buf, err := DefaultRunner(context.Background(), "/bin/bash", "-c", cmdStr)
 	return string(buf), err
 }
 
+// ExecResultStr runs cmdStr through bash. Only for constant strings: never pass user input.
 func ExecResultStr(cmdStr string) (string, error) {
-	cmd := exec.Command("/bin/bash", "-c", cmdStr)
-	println(cmd.String())
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return "", err
-	}
-
-	defer stdout.Close()
-	if err := cmd.Start(); err != nil {
-		return "", err
-	}
-
-	buf, err := io.ReadAll(stdout)
-	if err != nil {
-		return "", err
-	}
-
-	return string(buf), cmd.Wait()
+	buf, err := DefaultRunner(context.Background(), "/bin/bash", "-c", cmdStr)
+	return string(buf), err
 }
 
 // exec smart
