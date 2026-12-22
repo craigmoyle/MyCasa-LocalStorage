@@ -1,31 +1,48 @@
-# CasaOS-LocalStorage
+# MyCasa-LocalStorage
 
-[![Go Reference](https://pkg.go.dev/badge/github.com/IceWhaleTech/CasaOS-LocalStorage.svg)](https://pkg.go.dev/github.com/IceWhaleTech/CasaOS-LocalStorage) [![Go Report Card](https://goreportcard.com/badge/github.com/IceWhaleTech/CasaOS-LocalStorage)](https://goreportcard.com/report/github.com/IceWhaleTech/CasaOS-LocalStorage) [![goreleaser](https://github.com/IceWhaleTech/CasaOS-LocalStorage/actions/workflows/release.yml/badge.svg)](https://github.com/IceWhaleTech/CasaOS-LocalStorage/actions/workflows/release.yml) [![codecov](https://codecov.io/gh/IceWhaleTech/CasaOS-LocalStorage/branch/main/graph/badge.svg?token=GKFBMQ3157)](https://codecov.io/gh/IceWhaleTech/CasaOS-LocalStorage)
+This is the MyCasa fork of IceWhale's [CasaOS-LocalStorage](https://github.com/IceWhaleTech/CasaOS-LocalStorage). [MyCasa](https://github.com/craigmoyle/MyCasa) is a maintained fork of CasaOS, which is end-of-life upstream. It is not affiliated with or endorsed by IceWhale.
 
-Local Storage service provides local storage and disk management functionalities to CasaOS.
+Local storage service provides local storage and disk management to CasaOS: detecting disks, mounting and merging them, and storage settings.
 
+## Version
 
+v0.4.18, based on upstream tag `v0.4.4`. Release: [v0.4.18](https://github.com/craigmoyle/MyCasa-LocalStorage/releases/tag/v0.4.18); asset `linux-amd64-casaos-local-storage-v0.4.18.tar.gz` (with a `.sha256` file next to it).
 
+## What MyCasa changed
 
-## publish api to npm
+- Dependencies raised, Go 1.26.12 (Echo 4.16.x with `echo-jwt`, kin-openapi, x/*, grpc, rclone 1.75.1 and others). `pkg/mount` and `service/storage.go` were adapted to the rclone 1.75 types. No advisory counts are recorded for this component.
+- Echo 4.16 no longer reads `X-Forwarded-For` in `RealIP()` unless an extractor is set, so the v2 router sets `e.IPExtractor` (trusting only loopback). Regression tests cover it. The 401 response body of the old JWT middleware is kept.
+- Tests that a database made by the old binary opens with the new one (sqlite round trip and legacy DB).
+- The message bus spec used for code generation is pinned.
+- Reproducible build, release workflow, Dependabot, actions on Node 24. No OAuth credentials are baked in (upstream's build has none either).
 
-### edit version in package.json
+## Build
 
-### run
+`release/build.sh` builds `dist/linux-amd64-casaos-local-storage-<version>.tar.gz` and its `.sha256`. It needs Go 1.26.12 and network access (`go generate`, modules). Reproducible run in Docker:
+
 ```bash
-yarn
-
-yarn start
+docker run --rm --platform linux/amd64 -v "$PWD":/src -w /src golang:1 release/build.sh
 ```
 
-### publish
+The header of the script lists the options.
 
-Manual publish
+## Release
+
+Push a tag `v*` that matches `release/VERSION`. The workflow `.github/workflows/release-craig.yml` builds the tarball and uploads it, with its `.sha256`, to the GitHub release for that tag. Upstream's workflows are disabled (`*.disabled`).
+
+## Install and update
+
+This component is installed as part of the MyCasa release set, not on its own. On an existing CasaOS install:
+
 ```bash
-yarn publish
+curl -fsSLo update.sh https://raw.githubusercontent.com/craigmoyle/MyCasa/main/update.sh
+sudo bash update.sh --check
+sudo bash update.sh
 ```
 
-Auto publish
-```bash 
-git push origin dev**
-```
+See the [MyCasa README](https://github.com/craigmoyle/MyCasa#readme) for scope, what is tested, rollback, and the other components.
+Binaries, services, config paths (`/etc/casaos`, `/var/lib/casaos`), Go module paths and release asset names keep the CasaOS names on purpose, so existing installs and updates keep working.
+
+## Credits and licence
+
+CasaOS was created by IceWhale Technology and its contributors. MyCasa keeps upstream's history and licence: Apache License 2.0, in [LICENSE](LICENSE). Not endorsed by IceWhale. Upstream: <https://github.com/IceWhaleTech/CasaOS-LocalStorage>.
