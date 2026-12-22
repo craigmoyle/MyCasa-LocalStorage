@@ -1,8 +1,10 @@
 package mount
 
 import (
-	"errors"
-	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/command"
 )
 
 func Mount(source string, mountpoint string, fstype *string, options *string) error {
@@ -16,7 +18,7 @@ func Mount(source string, mountpoint string, fstype *string, options *string) er
 		args = append(args, "-o", *options)
 	}
 
-	args = append(args, source, mountpoint)
+	args = append(args, "--", source, mountpoint)
 
 	if _, err := executeCommand("mount", args...); err != nil {
 		return err
@@ -26,7 +28,7 @@ func Mount(source string, mountpoint string, fstype *string, options *string) er
 }
 
 func UmountByMountPoint(mountpoint string) error {
-	if _, err := executeCommand("umount", "--force", "--verbose", "--quiet", mountpoint); err != nil {
+	if _, err := executeCommand("umount", "--force", "--verbose", "--quiet", "--", mountpoint); err != nil {
 		return err
 	}
 
@@ -34,7 +36,7 @@ func UmountByMountPoint(mountpoint string) error {
 }
 
 func UmountByDevice(device string) error {
-	if _, err := executeCommand("umount", "--force", "--verbose", "--quiet", "--recursive", device); err != nil {
+	if _, err := executeCommand("umount", "--force", "--verbose", "--quiet", "--recursive", "--", device); err != nil {
 		return err
 	}
 
@@ -42,19 +44,11 @@ func UmountByDevice(device string) error {
 }
 
 func executeCommand(name string, arg ...string) ([]byte, error) {
-	cmd := exec.Command(name, arg...)
-	println(cmd.String())
-
-	out, err := cmd.Output()
-	println(string(out))
-	if err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
-			message := string(exitError.Stderr)
-			println(message)
-			return nil, errors.New(message)
-		}
-		return nil, err
+	timeout := 2 * time.Minute
+	if strings.HasPrefix(name, "mkfs") {
+		timeout = 30 * time.Minute
 	}
-
-	return out, nil
+	out, err := command.Run(timeout, name, arg...)
+	println(string(out))
+	return out, err
 }

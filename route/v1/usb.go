@@ -12,6 +12,7 @@ import (
 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
 	model1 "github.com/IceWhaleTech/CasaOS-LocalStorage/model"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/config"
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/validate"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/service"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -133,6 +134,10 @@ func DeleteDiskUSB(c *gin.Context) {
 		return
 	}
 	mountPoint := js["mount_point"]
+	if err := validate.MountPoint(mountPoint); err != nil {
+		invalidParams(c, err)
+		return
+	}
 	if file.CheckNotExist(mountPoint) {
 		c.JSON(http.StatusBadRequest, model.Result{Success: common_err.DIR_NOT_EXISTS, Message: common_err.GetMsg(common_err.DIR_NOT_EXISTS)})
 		return

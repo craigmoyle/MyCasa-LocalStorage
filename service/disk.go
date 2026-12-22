@@ -29,6 +29,7 @@ import (
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/mount"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/partition"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/command"
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/validate"
 
 	"github.com/moby/sys/mountinfo"
 
@@ -43,6 +44,8 @@ type DiskService interface {
 	EnsureDefaultMergePoint() bool
 	AddPartition(path string) error
 	DeletePartition(path string) error
+	CheckDevice(path string) error
+	CheckWritableDevice(path string) error
 	CheckSerialDiskMount()
 	FormatDisk(path string) error
 	GetDiskInfo(path string) model.LSBLKModel
@@ -126,8 +129,12 @@ func (d *diskService) RemoveLSBLKCache() {
 }
 
 func (d *diskService) UmountUSB(path string) error {
-	_, err := command.ExecResultStr("source " + config.AppInfo.ShellPath + "/local-storage-helper.sh ;UDEVILUmount " + path)
-	if err != nil {
+	if err := validate.MountPoint(path); err != nil {
+		return err
+	}
+
+	// same as UDEVILUmount in local-storage-helper.sh (the service runs as root, so no sudo), without a shell
+	if _, err := command.Run(time.Minute, "udevil", "umount", "-f", path); err != nil {
 		return err
 	}
 
@@ -167,10 +174,14 @@ func (d *diskService) SmartCTL(path string) model.SmartctlA {
 
 // 格式化硬盘
 func (d *diskService) FormatDisk(path string) error {
+	if err := d.CheckWritableDevice(path); err != nil {
+		return err
+	}
+
 	// wait for partition path to be ready
 	count := 5
 	for count > 0 {
-		if _, err := os.Stat(path); err != nil {
+		if _, err := validate.Lstat(path); err != nil {
 			if os.IsNotExist(err) {
 				time.Sleep(1 * time.Second)
 				count--
@@ -193,6 +204,17 @@ func (d *diskService) FormatDisk(path string) error {
 
 // 移除挂载点,删除目录
 func (d *diskService) UmountPointAndRemoveDir(m model.LSBLKModel) error {
+	// never unmount and delete system mounts such as / or /boot, whatever lsblk reports
+	mps := []string{m.MountPoint}
+	for _, p := range m.Children {
+		mps = append(mps, p.MountPoint)
+	}
+	for _, mp := range mps {
+		if mp != "" && !validate.UnderRoots(mp) {
+			return fmt.Errorf("%w: refusing to unmount %s", validate.ErrInvalid, mp)
+		}
+	}
+
 	if len(m.MountPoint) > 0 {
 		if err := mount.UmountByMountPoint(m.MountPoint); err != nil {
 			logger.Error("error when umounting partition", zap.Error(err), zap.String("path", m.Path), zap.String("mount point", m.MountPoint))
@@ -222,6 +244,10 @@ func (d *diskService) UmountPointAndRemoveDir(m model.LSBLKModel) error {
 
 // part
 func (d *diskService) AddPartition(path string) error {
+	if err := d.CheckWritableDevice(path); err != nil {
+		return err
+	}
+
 	logger.Info("creating partition table...", zap.String("path", path))
 	if err := partition.CreatePartitionTable(path); err != nil {
 		logger.Error("failed to create partition table", zap.Error(err), zap.String("path", path))
@@ -264,6 +290,10 @@ func (d *diskService) AddPartition(path string) error {
 }
 
 func (d *diskService) DeletePartition(path string) error {
+	if err := d.CheckWritableDevice(path); err != nil {
+		return err
+	}
+
 	// check if path exists
 	if !file.Exists(path) {
 		return errors.New("device " + path + " does not exists")
@@ -372,6 +402,10 @@ func (d *diskService) LSBLK(isUseCache bool) []model.LSBLKModel {
 }
 
 func (d *diskService) GetDiskInfo(path string) model.LSBLKModel {
+	if err := validate.DevicePath(path); err != nil {
+		logger.Error("refusing to query device", zap.Error(err))
+		return model.LSBLKModel{}
+	}
 
 	str := command.ExecLSBLKByPath(path)
 	if str == nil {
@@ -392,7 +426,16 @@ func (d *diskService) GetDiskInfo(path string) model.LSBLKModel {
 	return blk
 }
 
+const mountScript = `source "$1" && do_mount "$2" "$3"`
+
 func (d *diskService) MountDisk(path, mountPoint string) (string, error) {
+	if err := d.CheckDevice(path); err != nil {
+		return "", err
+	}
+	if err := validate.MountPoint(mountPoint); err != nil {
+		return "", err
+	}
+
 	logger.Info("trying to mount...", zap.String("path", path), zap.String("mountPoint", mountPoint))
 
 	// check if path is already mounted at mountPoint
@@ -414,9 +457,12 @@ func (d *diskService) MountDisk(path, mountPoint string) (string, error) {
 		return "", err
 	}
 
-	if out, err := command.OnlyExec("source " + config.AppInfo.ShellPath + "/local-storage-helper.sh ;do_mount " + path + " " + mountPoint); err != nil {
-		logger.Error("error when mounting", zap.Error(err), zap.String("path", path), zap.String("mount point", mountPoint), zap.String("output", string(out)))
-		return out, err
+	// The script text is constant; device and mount point are positional parameters ($2, $3), never parsed as code.
+	out, err := command.Run(2*time.Minute, "/bin/bash", "-c", mountScript, "bash", config.AppInfo.ShellPath+"/local-storage-helper.sh", path, mountPoint)
+	if err != nil {
+		msg := strings.TrimSpace(string(out) + "\n" + err.Error())
+		logger.Error("error when mounting", zap.Error(err), zap.String("path", path), zap.String("mount point", mountPoint), zap.String("output", msg))
+		return msg, err
 	}
 
 	// return "", partition.ProbePartition(path)
@@ -816,4 +862,73 @@ func ParseBlockDevices(str []byte) ([]model.LSBLKModel, error) {
 	}
 
 	return blkList, nil
+}
+
+// CheckDevice accepts a device only if it has a valid path, is a block device and is one of the devices lsblk
+// lists, so a caller cannot point the service at an arbitrary node.
+func (d *diskService) CheckDevice(path string) error {
+	_, _, err := d.findDevice(path)
+	return err
+}
+
+// CheckWritableDevice is CheckDevice plus a refusal for devices that hold the running system: the disk
+// containing the device must not have any mount outside the allowed mount roots (/, /boot, /boot/efi,
+// swap, ...). Used before anything destructive (format, repartition).
+func (d *diskService) CheckWritableDevice(path string) error {
+	top, _, err := d.findDevice(path)
+	if err != nil {
+		return err
+	}
+
+	if mp := systemMount(top); mp != "" {
+		return fmt.Errorf("%w: %s is on a disk that holds %s", validate.ErrInvalid, path, mp)
+	}
+
+	return nil
+}
+
+// findDevice returns the top-level disk containing path, and the device itself.
+func (d *diskService) findDevice(path string) (top, dev model.LSBLKModel, err error) {
+	if err = validate.BlockDevice(path); err != nil {
+		return
+	}
+
+	out := command.ExecLSBLK()
+	if out == nil {
+		err = errors.New("cannot list block devices")
+		return
+	}
+
+	blkList, perr := ParseBlockDevices(out)
+	if perr != nil {
+		err = perr
+		return
+	}
+
+	for _, t := range blkList {
+		if blk := WalkDisk(t, 16, func(b model.LSBLKModel) bool { return b.Path == path }); blk != nil {
+			return t, *blk, nil
+		}
+	}
+
+	err = fmt.Errorf("%w: %s is not a device known to this service", validate.ErrInvalid, path)
+	return
+}
+
+// systemMount returns the first mount point in the device tree that is outside the allowed mount roots, or "".
+func systemMount(blk model.LSBLKModel) string {
+	for _, mp := range allMountPoints(blk) {
+		if mp != "" && !validate.UnderRoots(mp) {
+			return mp
+		}
+	}
+	return ""
+}
+
+func allMountPoints(blk model.LSBLKModel) []string {
+	mps := append([]string{blk.MountPoint}, blk.MountPoints...)
+	for _, c := range blk.Children {
+		mps = append(mps, allMountPoints(c)...)
+	}
+	return mps
 }
