@@ -18,17 +18,17 @@ import (
 	"github.com/IceWhaleTech/CasaOS-Common/model"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/common_err"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
-	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
 
 	model1 "github.com/IceWhaleTech/CasaOS-LocalStorage/model"
 	model2 "github.com/IceWhaleTech/CasaOS-LocalStorage/service/model"
 
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/service"
+	"github.com/gin-gonic/gin"
 )
 
-func GetStorageList(ctx echo.Context) error {
-	system := ctx.QueryParam("system")
+func GetStorageList(c *gin.Context) {
+	system := c.Query("system")
 
 	blkList := service.MyService.Disk().LSBLK(false)
 	foundSystem := false
@@ -38,7 +38,7 @@ func GetStorageList(ctx echo.Context) error {
 	// db, err := service.MyService.Disk().GetSerialAllFromDB()
 	// if err != nil {
 	// 	logger.Error("error when getting all volumes from database", zap.Error(err))
-	// 	return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+	// 	c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
 	// 	return
 	// }
 	// mapdb := make(map[string]string)
@@ -117,7 +117,7 @@ func GetStorageList(ctx echo.Context) error {
 			} else {
 				stor.Label = blkChild.Label
 			}
-			// if _, ok := mapdb[stor.MountPoint]; ok || stor.Label == "System" {
+			//if _, ok := mapdb[stor.MountPoint]; ok || stor.Label == "System" {
 			storageArr = append(storageArr, stor)
 			//}
 
@@ -135,20 +135,23 @@ func GetStorageList(ctx echo.Context) error {
 				}
 			}
 			tempDisk.Children = tempStorageArr
+			logger.Info("system disk", zap.Any("disk", tempDisk))
 			storages = append(storages, tempDisk)
+			logger.Info("system disk", zap.Any("storages", storages))
 		} else if !tempSystemDisk {
 			tempDisk.Children = storageArr
 			storages = append(storages, tempDisk)
 		}
 	}
 
-	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: storages})
+	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: storages})
 }
 
-func PostAddStorage(ctx echo.Context) error {
+func PostAddStorage(c *gin.Context) {
 	js := make(map[string]interface{})
-	if err := ctx.Bind(&js); err != nil {
-		return ctx.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+	if err := c.ShouldBind(&js); err != nil {
+		c.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+		return
 	}
 
 	path := js["path"].(string)
@@ -156,10 +159,12 @@ func PostAddStorage(ctx echo.Context) error {
 	format := js["format"].(bool)
 
 	if len(path) == 0 {
-		return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		c.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		return
 	}
 	if _, ok := diskMap[path]; ok {
-		return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.DISK_BUSYING, Message: common_err.GetMsg(common_err.DISK_BUSYING)})
+		c.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.DISK_BUSYING, Message: common_err.GetMsg(common_err.DISK_BUSYING)})
+		return
 	}
 
 	diskMap[path] = "busying"
@@ -171,18 +176,21 @@ func PostAddStorage(ctx echo.Context) error {
 
 		if err := service.MyService.Disk().UmountPointAndRemoveDir(currentDisk); err != nil {
 			logger.Error("error when trying to umount storage", zap.Error(err), zap.String("path", path))
-			return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.REMOVE_MOUNT_POINT_ERROR, Message: err.Error()})
+			c.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.REMOVE_MOUNT_POINT_ERROR, Message: err.Error()})
+			return
 		}
 
 		logger.Info("deleting storage...", zap.String("path", path))
 		if err := service.MyService.Disk().DeletePartition(path); err != nil {
 			logger.Error("error when trying to delete partition", zap.Error(err), zap.String("path", path))
-			return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+			c.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+			return
 		}
 
 		logger.Info("formatting storage...", zap.String("path", path))
 		if err := service.MyService.Disk().AddPartition(path); err != nil {
-			return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+			return
 		}
 	}
 	currentDisk = service.MyService.Disk().GetDiskInfo(path)
@@ -193,7 +201,7 @@ func PostAddStorage(ctx echo.Context) error {
 		// // mount disk
 		// if output, err := service.MyService.Disk().MountDisk(currentDisk.Path, mountPoint); err != nil {
 		// 	logger.Error("err", zap.Error(err), zap.String("output", mountPoint))
-		// 	return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: output, Data: err.Error()})
+		// 	c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: output, Data: err.Error()})
 		// 	return
 		// }
 
@@ -212,7 +220,7 @@ func PostAddStorage(ctx echo.Context) error {
 		// }
 
 		// if err := service.MyService.Disk().SaveMountPointToDB(m); err != nil {
-		// 	return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+		// 	c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
 		// 	return
 		// }
 
@@ -232,18 +240,18 @@ func PostAddStorage(ctx echo.Context) error {
 		// 		logger.Error("error when sending notification", zap.Error(err), zap.String("message path", messagePathStorageStatus), zap.Any("message", message))
 		// 	}
 		// }(currentDisk)
+
 	}
-	message := ""
+
 	for _, blkChild := range currentDisk.Children {
 
 		mountPoint := blkChild.GetMountPoint(name)
+
 		// mount disk
 		if output, err := service.MyService.Disk().MountDisk(blkChild.Path, mountPoint); err != nil {
-			logger.Error("err", zap.Error(err), zap.String("mountPoint", mountPoint), zap.String("output", output))
-			message += blkChild.Path + "\n"
-			continue
-			// return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: output, Data: err.Error()})
-			// return
+			logger.Error("err", zap.Error(err), zap.String("output", mountPoint))
+			c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: output, Data: err.Error()})
+			return
 		}
 
 		var b model1.LSBLKModel
@@ -261,12 +269,8 @@ func PostAddStorage(ctx echo.Context) error {
 		}
 
 		if err := service.MyService.Disk().SaveMountPointToDB(m); err != nil {
-			blkChild.MountPoint = mountPoint
-			service.MyService.Disk().UmountPointAndRemoveDir(blkChild)
-			message += blkChild.Path + "\n"
-			continue
-			// return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
-			// return
+			c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+			return
 		}
 
 		// send notify to client
@@ -275,7 +279,7 @@ func PostAddStorage(ctx echo.Context) error {
 				"data": StorageMessage{
 					Action: "ADDED",
 					Path:   blkChild.Path,
-					Volume: "/media/",
+					Volume: "/mnt/",
 					Size:   blkChild.Size,
 					Type:   blkChild.Tran,
 				},
@@ -286,25 +290,24 @@ func PostAddStorage(ctx echo.Context) error {
 			}
 		}(blkChild)
 	}
-	if len(message) > 0 {
-		return ctx.JSON(http.StatusOK, model.Result{Success: common_err.SERVICE_ERROR, Message: message})
-	}
-	return ctx.JSON(http.StatusOK, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS)})
+
+	c.JSON(http.StatusOK, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS)})
 }
 
 // @Param  pwd formData string true "user password"
 // @Param  volume formData string true "mount point"
 // @Success 200 {string} string "ok"
 // @Router /disk/format [post]
-func PutFormatStorage(ctx echo.Context) error {
+func PutFormatStorage(c *gin.Context) {
 	js := make(map[string]string)
-	if err := ctx.Bind(&js); err != nil {
-		return ctx.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+	if err := c.ShouldBind(&js); err != nil {
+		c.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+		return
 	}
 
 	// requires password from user to confirm the action
 	// if claims, err := jwt.ParseToken(c.GetHeader("Authorization"), false); err != nil || encryption.GetMD5ByStr(js["password"]) != claims.Password {
-	// 	return ctx.JSON(http.StatusUnauthorized, model.Result{Success: common_err.PWD_INVALID, Message: common_err.GetMsg(common_err.PWD_INVALID)})
+	// 	c.JSON(http.StatusUnauthorized, model.Result{Success: common_err.PWD_INVALID, Message: common_err.GetMsg(common_err.PWD_INVALID)})
 	// 	return
 	// }
 
@@ -312,11 +315,13 @@ func PutFormatStorage(ctx echo.Context) error {
 	mountPoint := js["volume"]
 
 	if len(path) == 0 {
-		return ctx.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		c.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		return
 	}
 
 	if _, ok := diskMap[path]; ok {
-		return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.DISK_BUSYING, Message: common_err.GetMsg(common_err.DISK_BUSYING)})
+		c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.DISK_BUSYING, Message: common_err.GetMsg(common_err.DISK_BUSYING)})
+		return
 	}
 
 	diskMap[path] = "busying"
@@ -325,12 +330,13 @@ func PutFormatStorage(ctx echo.Context) error {
 	defer delete(diskMap, path)
 	diskInfo := service.MyService.Disk().GetDiskInfo(path)
 	if err := service.MyService.Disk().UmountPointAndRemoveDir(diskInfo); err != nil {
-		return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.REMOVE_MOUNT_POINT_ERROR, Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.REMOVE_MOUNT_POINT_ERROR, Message: err.Error()})
+		return
 	}
 
 	if err := service.MyService.Disk().FormatDisk(path); err != nil {
 		delete(diskMap, path)
-		return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.FORMAT_ERROR, Message: common_err.GetMsg(common_err.FORMAT_ERROR)})
+		c.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.FORMAT_ERROR, Message: common_err.GetMsg(common_err.FORMAT_ERROR)})
 	}
 	currentDisk := service.MyService.Disk().GetDiskInfo(path)
 	for diskInfo.UUID == currentDisk.UUID {
@@ -342,7 +348,8 @@ func PutFormatStorage(ctx echo.Context) error {
 	}
 
 	if output, err := service.MyService.Disk().MountDisk(path, mountPoint); err != nil {
-		return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: output})
+		c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: output})
+		return
 	}
 
 	m := model2.Volume{
@@ -352,21 +359,23 @@ func PutFormatStorage(ctx echo.Context) error {
 	}
 
 	if err := service.MyService.Disk().SaveMountPointToDB(m); err != nil {
-		return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+		return
 	}
 
-	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS)})
+	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS)})
 }
 
-func DeleteStorage(ctx echo.Context) error {
+func DeleteStorage(c *gin.Context) {
 	js := make(map[string]string)
-	if err := ctx.Bind(&js); err != nil {
-		return ctx.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+	if err := c.ShouldBind(&js); err != nil {
+		c.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+		return
 	}
 
 	// requires password from user to confirm the action
 	// if claims, err := jwt.ParseToken(c.GetHeader("Authorization"), false); err != nil || encryption.GetMD5ByStr(js["password"]) != claims.Password {
-	// 	return ctx.JSON(http.StatusUnauthorized, model.Result{Success: common_err.PWD_INVALID, Message: common_err.GetMsg(common_err.PWD_INVALID)})
+	// 	c.JSON(http.StatusUnauthorized, model.Result{Success: common_err.PWD_INVALID, Message: common_err.GetMsg(common_err.PWD_INVALID)})
 	// 	return
 	// }
 
@@ -374,15 +383,18 @@ func DeleteStorage(ctx echo.Context) error {
 	mountPoint := js["volume"]
 
 	if len(path) == 0 || len(mountPoint) == 0 {
-		return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		c.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		return
 	}
 
 	if _, ok := diskMap[path]; ok {
-		return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.DISK_BUSYING, Message: common_err.GetMsg(common_err.DISK_BUSYING)})
+		c.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.DISK_BUSYING, Message: common_err.GetMsg(common_err.DISK_BUSYING)})
+		return
 	}
 	diskInfo := service.MyService.Disk().GetDiskInfo(path)
 	if err := service.MyService.Disk().UmountPointAndRemoveDir(diskInfo); err != nil {
-		return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.REMOVE_MOUNT_POINT_ERROR, Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.REMOVE_MOUNT_POINT_ERROR, Message: err.Error()})
+		return
 	}
 
 	// delete data
@@ -410,5 +422,5 @@ func DeleteStorage(ctx echo.Context) error {
 		}
 	}()
 
-	return ctx.JSON(http.StatusOK, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS)})
+	c.JSON(http.StatusOK, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS)})
 }

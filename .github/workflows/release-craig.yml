@@ -1,0 +1,46 @@
+name: release-craig
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build and release (e.g. v0.4.18)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26.12"
+
+      - name: Test
+        run: |
+          go generate .
+          go test ./...
+
+      - name: Build
+        run: |
+          [ "$(cat release/VERSION)" = "$TAG" ] || { echo "release/VERSION does not match $TAG"; exit 1; }
+          release/build.sh
+
+      - name: Upload to GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Security rebuild of CasaOS-LocalStorage (see release/ for the build script)."
+          gh release upload "$TAG" release/dist/*.tar.gz release/dist/*.sha256 --clobber

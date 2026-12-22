@@ -13,7 +13,7 @@ import (
 	model1 "github.com/IceWhaleTech/CasaOS-LocalStorage/model"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/config"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/service"
-	"github.com/labstack/echo/v4"
+	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
 
@@ -26,10 +26,11 @@ const messagePathSysUSB = "sys_usb"
 // @Security ApiKeyAuth
 // @Success 200 {string} string "ok"
 // @Router /sys/usb/off [put]
-func PutSystemUSBAutoMount(ctx echo.Context) error {
+func PutSystemUSBAutoMount(c *gin.Context) {
 	js := make(map[string]string)
-	if err := ctx.Bind(&js); err != nil {
-		return ctx.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: err.Error()})
+	if err := c.ShouldBind(&js); err != nil {
+		c.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: err.Error()})
+		return
 	}
 
 	status := js["state"]
@@ -51,7 +52,7 @@ func PutSystemUSBAutoMount(ctx echo.Context) error {
 		}
 	}()
 
-	return ctx.JSON(common_err.SUCCESS,
+	c.JSON(common_err.SUCCESS,
 		model.Result{
 			Success: common_err.SUCCESS,
 			Message: common_err.GetMsg(common_err.SUCCESS),
@@ -65,7 +66,7 @@ func PutSystemUSBAutoMount(ctx echo.Context) error {
 // @Security ApiKeyAuth
 // @Success 200 {string} string "ok"
 // @Router /sys/usb [get]
-func GetSystemUSBAutoMount(ctx echo.Context) error {
+func GetSystemUSBAutoMount(c *gin.Context) {
 	state := "True"
 	if strings.ToLower(config.ServerInfo.USBAutoMount) != "true" {
 		state = "False"
@@ -81,7 +82,7 @@ func GetSystemUSBAutoMount(ctx echo.Context) error {
 		}
 	}()
 
-	return ctx.JSON(common_err.SUCCESS,
+	c.JSON(common_err.SUCCESS,
 		model.Result{
 			Success: common_err.SUCCESS,
 			Message: common_err.GetMsg(common_err.SUCCESS),
@@ -89,7 +90,7 @@ func GetSystemUSBAutoMount(ctx echo.Context) error {
 		})
 }
 
-func GetDisksUSBList(ctx echo.Context) error {
+func GetDisksUSBList(c *gin.Context) {
 	list := service.MyService.Disk().LSBLK(false)
 	data := []model1.USBDriveStatus{}
 	for _, v := range list {
@@ -122,22 +123,25 @@ func GetDisksUSBList(ctx echo.Context) error {
 			data = append(data, temp)
 		}
 	}
-	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: data})
+	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: data})
 }
 
-func DeleteDiskUSB(ctx echo.Context) error {
+func DeleteDiskUSB(c *gin.Context) {
 	js := make(map[string]string)
-	if err := ctx.Bind(&js); err != nil {
-		return ctx.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+	if err := c.ShouldBind(&js); err != nil {
+		c.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+		return
 	}
 	mountPoint := js["mount_point"]
 	if file.CheckNotExist(mountPoint) {
-		return ctx.JSON(http.StatusBadRequest, model.Result{Success: common_err.DIR_NOT_EXISTS, Message: common_err.GetMsg(common_err.DIR_NOT_EXISTS)})
+		c.JSON(http.StatusBadRequest, model.Result{Success: common_err.DIR_NOT_EXISTS, Message: common_err.GetMsg(common_err.DIR_NOT_EXISTS)})
+		return
 	}
 
 	if err := service.MyService.Disk().UmountUSB(mountPoint); err != nil {
-		return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+		return
 	}
 
-	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: mountPoint})
+	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: mountPoint})
 }

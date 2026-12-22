@@ -9,15 +9,16 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"time"
 
-	command2 "github.com/IceWhaleTech/CasaOS-Common/utils/command"
+	jsoniter "github.com/json-iterator/go"
+
 	"github.com/IceWhaleTech/CasaOS-Common/utils/constants"
-	"github.com/IceWhaleTech/CasaOS-Common/utils/exec"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/file"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/codegen/message_bus"
@@ -28,11 +29,12 @@ import (
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/mount"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/partition"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/command"
+
+	"github.com/moby/sys/mountinfo"
+
 	model2 "github.com/IceWhaleTech/CasaOS-LocalStorage/service/model"
 	v2 "github.com/IceWhaleTech/CasaOS-LocalStorage/service/v2"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/service/v2/fs"
-	jsoniter "github.com/json-iterator/go"
-	"github.com/moby/sys/mountinfo"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -77,8 +79,10 @@ var (
 )
 
 func (d *diskService) EnsureDefaultMergePoint() bool {
-	mountPoint := common.DefaultMountPoint
+	mountPoint := "/DATA"
 	sourceBasePath := constants.DefaultFilePath
+
+	logger.Info("ensure default merge point exists", zap.String("mount point", mountPoint), zap.String("sourceBasePath", sourceBasePath))
 
 	existingMerges, err := MyService.LocalStorage().GetMergeAllFromDB(&mountPoint)
 	if err != nil {
@@ -90,7 +94,6 @@ func (d *diskService) EnsureDefaultMergePoint() bool {
 		if len(existingMerges) > 1 {
 			logger.Error("more than one merge point with the same mount point found", zap.String("mount point", mountPoint))
 		}
-		config.ServerInfo.EnableMergerFS = "true"
 		return true
 	}
 
@@ -99,6 +102,7 @@ func (d *diskService) EnsureDefaultMergePoint() bool {
 		MountPoint:     mountPoint,
 		SourceBasePath: &sourceBasePath,
 	}
+
 	if err := MyService.LocalStorage().CreateMerge(merge); err != nil {
 		if errors.Is(err, v2.ErrMergeMountPointAlreadyExists) {
 			logger.Info(err.Error(), zap.String("mount point", mountPoint))
@@ -110,48 +114,19 @@ func (d *diskService) EnsureDefaultMergePoint() bool {
 		}
 	}
 
-	// mounts, err := MyService.LocalStorage().GetMounts(codegen.GetMountsParams{})
-	// if err != nil {
-	// 	logger.Error("failed to get mount list from system", zap.Error(err))
-	// 	return false
-	// }
-	// isExist := false
-	// for _, v := range mounts {
-	// 	if v.MountPoint == mountPoint {
-	// 		config.ServerInfo.EnableMergerFS = "true"
-	// 		isExist = true
-	// 		merge.SourceBasePath = v.Source
-	// 		break
-	// 	}
-	// }
-
-	// if !isExist {
-	// 	if err := MyService.LocalStorage().CreateMerge(merge); err != nil {
-	// 		if errors.Is(err, v2.ErrMergeMountPointAlreadyExists) {
-	// 			logger.Info(err.Error(), zap.String("mount point", mountPoint))
-	// 		} else if errors.Is(err, v2.ErrMountPointIsNotEmpty) {
-	// 			logger.Error("Mount point "+mountPoint+" is not empty", zap.String("mount point", mountPoint))
-	// 			return false
-	// 		} else {
-	// 			panic(err)
-	// 		}
-	// 	}
-	// }
-
 	if err := MyService.LocalStorage().CreateMergeInDB(merge); err != nil {
 		panic(err)
 	}
-	config.ServerInfo.EnableMergerFS = "true"
+
 	return true
 }
-
 func (d *diskService) RemoveLSBLKCache() {
 	key := "system_lsblk"
 	Cache.Delete(key)
 }
 
 func (d *diskService) UmountUSB(path string) error {
-	_, err := command2.ExecResultStr("source " + config.AppInfo.ShellPath + "/local-storage-helper.sh ;UDEVILUmount " + path)
+	_, err := command.ExecResultStr("source " + config.AppInfo.ShellPath + "/local-storage-helper.sh ;UDEVILUmount " + path)
 	if err != nil {
 		return err
 	}
@@ -171,19 +146,20 @@ func (d *diskService) SmartCTL(path string) model.SmartctlA {
 	var m model.SmartctlA
 	buf := command.ExecSmartCTLByPath(path)
 	if buf == nil {
+		logger.Error("failed to exec shell - smartctl exec error")
 		if err := Cache.Add(key, m, time.Minute*10); err != nil {
-			// logger.Error("failed to add cache", zap.Error(err), zap.String("key", key))
+			logger.Error("failed to add cache", zap.Error(err), zap.String("key", key))
 		}
 		return m
 	}
 
 	err := json2.Unmarshal(buf, &m)
 	if err != nil {
-		// logger.Error("failed to unmarshal json", zap.Error(err), zap.String("json", string(buf)))
+		logger.Error("failed to unmarshal json", zap.Error(err), zap.String("json", string(buf)))
 	}
 	if !reflect.DeepEqual(m, model.SmartctlA{}) {
 		if err := Cache.Add(key, m, time.Hour*24); err != nil {
-			// logger.Error("failed to add cache", zap.Error(err), zap.String("key", key))
+			logger.Error("failed to add cache", zap.Error(err), zap.String("key", key))
 		}
 	}
 	return m
@@ -396,6 +372,7 @@ func (d *diskService) LSBLK(isUseCache bool) []model.LSBLKModel {
 }
 
 func (d *diskService) GetDiskInfo(path string) model.LSBLKModel {
+
 	str := command.ExecLSBLKByPath(path)
 	if str == nil {
 		logger.Error("Failed to exec shell - lsblk exec error")
@@ -437,7 +414,7 @@ func (d *diskService) MountDisk(path, mountPoint string) (string, error) {
 		return "", err
 	}
 
-	if out, err := command2.OnlyExec("source " + config.AppInfo.ShellPath + "/local-storage-helper.sh ;do_mount " + path + " " + mountPoint); err != nil {
+	if out, err := command.OnlyExec("source " + config.AppInfo.ShellPath + "/local-storage-helper.sh ;do_mount " + path + " " + mountPoint); err != nil {
 		logger.Error("error when mounting", zap.Error(err), zap.String("path", path), zap.String("mount point", mountPoint), zap.String("output", string(out)))
 		return out, err
 	}
@@ -755,6 +732,7 @@ func (d *diskService) InitCheck() {
 		return
 	}
 	file.WriteToPath(data, config.AppInfo.DBPath, fileName)
+
 }
 
 func (d *diskService) GetSystemDf() (model.DFDiskSpace, error) {
@@ -810,15 +788,7 @@ func IsDiskSupported(d model.LSBLKModel) bool {
 		strings.Contains(d.SubSystems, "virtio") ||
 		strings.Contains(d.SubSystems, "block:scsi:vmbus:acpi") || // Microsoft Hyper-V
 		strings.Contains(d.SubSystems, "block:mmc:mmc_host:pci") ||
-		strings.Contains(d.SubSystems, "block:mmc:mmc_host:platform") ||
-		strings.Contains(d.SubSystems, "block:scsi:pci") || d.Tran == "usb"
-}
-
-func IsFormatSupported(d model.LSBLKModel) bool {
-	if d.FsType == "vfat" || d.FsType == "ext4" || d.FsType == "ext3" || d.FsType == "ext2" || d.FsType == "exfat" || d.FsType == "ntfs-3g" || d.FsType == "iso9660" {
-		return true
-	}
-	return false
+		(d.Tran == "ata" && d.Type == "disk")
 }
 
 func WalkDisk(rootBlk model.LSBLKModel, depth uint, shouldStopAt func(blk model.LSBLKModel) bool) *model.LSBLKModel {

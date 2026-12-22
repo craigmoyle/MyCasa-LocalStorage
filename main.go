@@ -1,5 +1,5 @@
 //go:generate bash -c "mkdir -p codegen && go run github.com/deepmap/oapi-codegen/cmd/oapi-codegen@v1.12.4 -generate types,server,spec -package codegen api/local_storage/openapi.yaml > codegen/local_storage_api.go"
-//go:generate bash -c "mkdir -p codegen/message_bus && go run github.com/deepmap/oapi-codegen/cmd/oapi-codegen@v1.12.4 -generate types,client -package message_bus https://raw.githubusercontent.com/IceWhaleTech/CasaOS-MessageBus/main/api/message_bus/openapi.yaml > codegen/message_bus/api.go"
+//go:generate bash -c "mkdir -p codegen/message_bus && go run github.com/deepmap/oapi-codegen/cmd/oapi-codegen@v1.12.4 -generate types,client -package message_bus release/message_bus.openapi.yaml > codegen/message_bus/api.go"
 
 package main
 
@@ -19,7 +19,6 @@ import (
 	"github.com/IceWhaleTech/CasaOS-Common/utils/file"
 	util_http "github.com/IceWhaleTech/CasaOS-Common/utils/http"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
-	"github.com/IceWhaleTech/CasaOS-LocalStorage/codegen/message_bus"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/common"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/cache"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/config"
@@ -44,18 +43,13 @@ var (
 
 	//go:embed api/local_storage/openapi.yaml
 	_docYAML string
-
-	//go:embed build/sysroot/etc/casaos/local-storage.conf.sample
-	_confSample string
 )
 
 func init() {
-
 	configFlag := flag.String("c", "", "config address")
 	dbFlag := flag.String("db", "", "db path")
 
 	versionFlag := flag.Bool("v", false, "version")
-	initFlag := flag.Bool("init", false, "init local-storage config")
 
 	flag.Parse()
 
@@ -67,7 +61,7 @@ func init() {
 	println("git commit:", commit)
 	println("build date:", date)
 
-	config.InitSetup(*configFlag, _confSample)
+	config.InitSetup(*configFlag)
 
 	logger.LogInit(config.AppInfo.LogPath, config.AppInfo.LogSaveName, config.AppInfo.LogFileExt)
 
@@ -79,11 +73,9 @@ func init() {
 
 	service.MyService = service.NewService(sqliteDB)
 	service.Cache = cache.Init()
-	if initFlag != nil && *initFlag {
-		service.MyService.Disk().CheckSerialDiskMount()
-		os.Exit(0)
-		return
-	}
+
+	service.MyService.Disk().CheckSerialDiskMount()
+
 	if strings.ToLower(config.ServerInfo.EnableMergerFS) == "true" {
 		if !merge.IsMergerFSInstalled() {
 			config.ServerInfo.EnableMergerFS = "false"
@@ -99,17 +91,15 @@ func init() {
 	}
 
 	if strings.ToLower(config.ServerInfo.EnableMergerFS) == "true" {
-		go service.MyService.LocalStorage().CheckMergeMount()
+		service.MyService.LocalStorage().CheckMergeMount()
 	}
 
 	checkToken2_11()
-	go ensureDefaultDirectories()
-	//service.MyService.Disk().EnsureDefaultMergePoint()
 
+	ensureDefaultDirectories()
 	// service.MountLists = make(map[string]*mountlib.MountPoint)
 	// configfile.Install()
 	// service.MyService.Storage().CheckAndMountAll()
-
 }
 
 func checkToken2_11() {
@@ -147,13 +137,12 @@ func ensureDefaultDirectories() {
 }
 
 func main() {
-
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	go monitorUEvent(ctx)
 
-	go sendStorageStats()
+	sendStorageStats()
 
 	crontab := cron.New(cron.WithSeconds())
 	if _, err := crontab.AddFunc("@every 5s", sendStorageStats); err != nil {
@@ -189,8 +178,36 @@ func main() {
 			panic(err)
 		}
 	}
-	go RegMsg()
-	go service.MyService.Disk().InitCheck()
+
+	// var events []message_bus.EventType
+	// //events = append(events, message_bus.EventType{Name: "casaos:file:recover", SourceID: common.ServiceName, PropertyTypeList: []message_bus.PropertyType{}})
+	// // register at message bus
+	// for i := 0; i < 10; i++ {
+	// 	response, err := service.MyService.MessageBus().RegisterEventTypesWithResponse(context.Background(), events)
+	// 	if err != nil {
+	// 		logger.Error("error when trying to register one or more event types - some event type will not be discoverable", zap.Error(err))
+	// 	}
+	// 	if response != nil && response.StatusCode() != http.StatusOK {
+	// 		logger.Error("error when trying to register one or more event types - some event type will not be discoverable", zap.String("status", response.Status()), zap.String("body", string(response.Body)))
+	// 	}
+	// 	if response.StatusCode() == http.StatusOK {
+	// 		break
+	// 	}
+	// 	time.Sleep(time.Second)
+	// }
+	// register at message bus
+	for devtype, eventTypesByAction := range common.EventTypes {
+		response, err := service.MyService.MessageBus().RegisterEventTypesWithResponse(ctx, lo.Values(eventTypesByAction))
+		if err != nil {
+			logger.Error("error when trying to register one or more event types - some event type will not be discoverable", zap.Error(err), zap.String("devtype", devtype))
+		}
+
+		if response != nil && response.StatusCode() != http.StatusOK {
+			logger.Error("error when trying to register one or more event types - some event type will not be discoverable", zap.String("status", response.Status()), zap.String("body", string(response.Body)), zap.String("devtype", devtype))
+		}
+	}
+
+	service.MyService.Disk().InitCheck()
 	v1Router := route.InitV1Router()
 	v2Router := route.InitV2Router()
 	v2DocRouter := route.InitV2DocRouter(_docHTML, _docYAML)
@@ -222,37 +239,4 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-}
-func RegMsg() {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	var events []message_bus.EventType
-	events = append(events, message_bus.EventType{Name: common.ServiceName + ":merge_status", SourceID: common.ServiceName, PropertyTypeList: []message_bus.PropertyType{}})
-	events = append(events, message_bus.EventType{Name: common.ServiceName + ":storage_status", SourceID: common.ServiceName, PropertyTypeList: []message_bus.PropertyType{}})
-	// register at message bus
-	for i := 0; i < 10; i++ {
-		response, err := service.MyService.MessageBus().RegisterEventTypesWithResponse(context.Background(), events)
-		if err != nil {
-			logger.Error("error when trying to register one or more event types - some event type will not be discoverable", zap.Error(err))
-		}
-		if response != nil && response.StatusCode() != http.StatusOK {
-			logger.Error("error when trying to register one or more event types - some event type will not be discoverable", zap.String("status", response.Status()), zap.String("body", string(response.Body)))
-		}
-		if response.StatusCode() == http.StatusOK {
-			break
-		}
-		time.Sleep(time.Second)
-	}
-	// register at message bus
-	for devtype, eventTypesByAction := range common.EventTypes {
-		response, err := service.MyService.MessageBus().RegisterEventTypesWithResponse(ctx, lo.Values(eventTypesByAction))
-		if err != nil {
-			logger.Error("error when trying to register one or more event types - some event type will not be discoverable", zap.Error(err), zap.String("devtype", devtype))
-		}
-
-		if response != nil && response.StatusCode() != http.StatusOK {
-			logger.Error("error when trying to register one or more event types - some event type will not be discoverable", zap.String("status", response.Status()), zap.String("body", string(response.Body)), zap.String("devtype", devtype))
-		}
-	}
-
 }

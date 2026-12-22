@@ -9,15 +9,13 @@ import (
 	"github.com/IceWhaleTech/CasaOS-Common/model"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/common_err"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
-	"github.com/IceWhaleTech/CasaOS-LocalStorage/common"
 	model1 "github.com/IceWhaleTech/CasaOS-LocalStorage/model"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/service"
-	"github.com/labstack/echo/v4"
-	"github.com/shirou/gopsutil/v3/disk"
+	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
 
-const messagePathStorageStatus = common.ServiceName + ":storage_status"
+const messagePathStorageStatus = "storage_status"
 
 var diskMap = make(map[string]string)
 
@@ -36,13 +34,14 @@ type StorageMessage struct {
 // @Security ApiKeyAuth
 // @Success 200 {string} string "ok"
 // @Router /disk/list [get]
-func GetDiskList(ctx echo.Context) error {
+func GetDiskList(c *gin.Context) {
 	blkList := service.MyService.Disk().LSBLK(false)
 
 	dbList, err := service.MyService.Disk().GetSerialAllFromDB()
 	if err != nil {
 		logger.Error("error when getting all volumes from database", zap.Error(err))
-		return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+		c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+		return
 	}
 
 	part := make(map[string]int64, len(dbList))
@@ -56,27 +55,6 @@ func GetDiskList(ctx echo.Context) error {
 	var systemDisk *model1.LSBLKModel
 
 	for _, currentDisk := range blkList {
-		childre := []model1.DiskChildren{}
-		supported := true
-		if len(currentDisk.Children) > 0 {
-			for _, v := range currentDisk.Children {
-				if !service.IsFormatSupported(v) {
-					supported = false
-				}
-				t := model1.DiskChildren{
-					Name:      v.Name,
-					Size:      v.Size,
-					Format:    v.FsType,
-					Supported: service.IsFormatSupported(v),
-				}
-				childre = append(childre, t)
-			}
-		} else {
-			if !service.IsFormatSupported(currentDisk) {
-				supported = false
-			}
-		}
-
 		disk := model1.Drive{
 			Serial:         currentDisk.Serial,
 			Name:           currentDisk.Name,
@@ -84,17 +62,12 @@ func GetDiskList(ctx echo.Context) error {
 			Path:           currentDisk.Path,
 			Model:          currentDisk.Model,
 			ChildrenNumber: len(currentDisk.Children),
-			Children:       childre,
-			Supported:      supported,
 		}
 
 		if currentDisk.Rota {
 			disk.DiskType = "HDD"
 		} else {
 			disk.DiskType = "SSD"
-		}
-		if currentDisk.Tran == "usb" {
-			disk.DiskType = "USB"
 		}
 
 		temp := service.MyService.Disk().SmartCTL(currentDisk.Path)
@@ -152,7 +125,7 @@ func GetDiskList(ctx echo.Context) error {
 		"avail": avail,
 	}
 
-	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: data})
+	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: data})
 }
 
 // @Summary disk list
@@ -163,26 +136,29 @@ func GetDiskList(ctx echo.Context) error {
 // @Success 200 {string} string "ok"
 // @Router /disk/list [get]
 
-func DeleteDisksUmount(ctx echo.Context) error {
+func DeleteDisksUmount(c *gin.Context) {
 	js := make(map[string]string)
-	if err := ctx.Bind(&js); err != nil {
-		return ctx.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+	if err := c.ShouldBind(&js); err != nil {
+		c.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+		return
 	}
 
 	// requires password from user to confirm the action
 	// if claims, err := jwt.ParseToken(c.GetHeader("Authorization"), false); err != nil || encryption.GetMD5ByStr(js["password"]) != claims.Password {
-	// 	return ctx.JSON(http.StatusUnauthorized, model.Result{Success: common_err.PWD_INVALID, Message: common_err.GetMsg(common_err.PWD_INVALID)})
+	// 	c.JSON(http.StatusUnauthorized, model.Result{Success: common_err.PWD_INVALID, Message: common_err.GetMsg(common_err.PWD_INVALID)})
 	// 	return
 	// }
 
 	path := js["path"]
 
 	if len(path) == 0 {
-		return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		c.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		return
 	}
 
 	if _, ok := diskMap[path]; ok {
-		return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.DISK_BUSYING, Message: common_err.GetMsg(common_err.DISK_BUSYING)})
+		c.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.DISK_BUSYING, Message: common_err.GetMsg(common_err.DISK_BUSYING)})
+		return
 	}
 
 	diskInfo := service.MyService.Disk().GetDiskInfo(path)
@@ -193,7 +169,8 @@ func DeleteDisksUmount(ctx echo.Context) error {
 	}
 	for _, v := range diskInfo.Children {
 		if err := service.MyService.Disk().UmountPointAndRemoveDir(v); err != nil {
-			return ctx.JSON(http.StatusInternalServerError, model.Result{Success: common_err.REMOVE_MOUNT_POINT_ERROR, Message: err.Error()})
+			c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.REMOVE_MOUNT_POINT_ERROR, Message: err.Error()})
+			return
 		}
 
 		// delete data
@@ -225,22 +202,5 @@ func DeleteDisksUmount(ctx echo.Context) error {
 		}
 	}()
 
-	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: path})
-}
-
-func GetDiskSize(ctx echo.Context) error {
-	path := ctx.QueryParam("path")
-	if len(path) == 0 {
-		return ctx.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
-	}
-	p, err := disk.Usage(path)
-	if err != nil {
-		return ctx.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
-	}
-	data := map[string]interface{}{
-		"path": path,
-		"free": p.Free,
-		"used": p.Used,
-	}
-	return ctx.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: data})
+	c.JSON(common_err.SUCCESS, model.Result{Success: common_err.SUCCESS, Message: common_err.GetMsg(common_err.SUCCESS), Data: path})
 }

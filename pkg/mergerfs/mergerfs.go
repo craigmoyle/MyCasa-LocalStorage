@@ -5,9 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-
-	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
-	"go.uber.org/zap"
 )
 
 func ControlFile(fspath string) string {
@@ -46,7 +43,7 @@ func ListValues(fspath string) (map[string]string, error) {
 func SetSource(fspath string, sources []string) error {
 	ctrlfile := ControlFile(fspath)
 
-	key := "user.mergerfs.branches"
+	key := "user.mergerfs.srcmounts"
 
 	sourceMap := make(map[string]interface{})
 	for _, source := range sources {
@@ -59,14 +56,8 @@ func SetSource(fspath string, sources []string) error {
 	}
 
 	value := []byte(strings.Join(dedupedSources, ":"))
-	//str, err := command.ExecResultStr("setfattr -n " + key + " -v " + string(string(value)) + " " + ctrlfile)
-	err := syscall.Setxattr(ctrlfile, key, value, 0)
-	//logger.Error("SetSourceStr", zap.String("str", str))
-	if err != nil {
-		logger.Error("SetSource", zap.Error(err))
-		return err
-	}
-	return err
+
+	return syscall.Setxattr(ctrlfile, key, value, 0)
 }
 
 func GetSource(fspath string) ([]string, error) {
@@ -81,7 +72,7 @@ func GetSource(fspath string) ([]string, error) {
 func AddSource(fspath string, source string) error {
 	ctrlfile := ControlFile(fspath)
 
-	key := "user.mergerfs.branches"
+	key := "user.mergerfs.srcmounts"
 	value := []byte("+" + source)
 
 	return syscall.Setxattr(ctrlfile, key, value, 0)
@@ -90,7 +81,7 @@ func AddSource(fspath string, source string) error {
 func RemoveSource(fspath string, source string) error {
 	ctrlfile := ControlFile(fspath)
 
-	key := "user.mergerfs.branches"
+	key := "user.mergerfs.srcmounts"
 	value := []byte("-" + source)
 
 	return syscall.Setxattr(ctrlfile, key, value, 0)

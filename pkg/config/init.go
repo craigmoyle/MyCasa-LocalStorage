@@ -1,23 +1,20 @@
 package config
 
 import (
-	"fmt"
 	"log"
-	"os"
 
-	"github.com/IceWhaleTech/CasaOS-Common/utils/constants"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/model"
 	"gopkg.in/ini.v1"
 )
 
 var (
 	CommonInfo = &model.CommonModel{
-		RuntimePath: constants.DefaultRuntimePath,
+		RuntimePath: "/var/run/casaos",
 	}
 
 	AppInfo = &model.APPModel{
-		DBPath:      constants.DefaultDataPath,
-		LogPath:     constants.DefaultLogPath,
+		DBPath:      "/var/lib/casaos",
+		LogPath:     "/var/log/casaos",
 		LogSaveName: "local-storage",
 		LogFileExt:  "log",
 		ShellPath:   "/usr/share/casaos/shell",
@@ -34,27 +31,10 @@ var (
 	ConfigFilePath string
 )
 
-func InitSetup(config string, sample string) {
+func InitSetup(config string) {
 	ConfigFilePath = LocalStorageConfigFilePath
 	if len(config) > 0 {
 		ConfigFilePath = config
-	}
-
-	// create default config file if not exist
-	if _, err := os.Stat(ConfigFilePath); os.IsNotExist(err) {
-		fmt.Println("config file not exist, create it")
-		// create config file
-		file, err := os.Create(ConfigFilePath)
-		if err != nil {
-			panic(err)
-		}
-		defer file.Close()
-
-		// write default config
-		_, err = file.WriteString(sample)
-		if err != nil {
-			panic(err)
-		}
 	}
 
 	var err error

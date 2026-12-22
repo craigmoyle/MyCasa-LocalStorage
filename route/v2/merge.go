@@ -3,21 +3,20 @@ package v2
 import (
 	"fmt"
 
+	"io/ioutil"
+
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/IceWhaleTech/CasaOS-Common/utils/constants"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/file"
-	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/codegen"
-	"github.com/IceWhaleTech/CasaOS-LocalStorage/common"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/config"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/merge"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/service"
 	model2 "github.com/IceWhaleTech/CasaOS-LocalStorage/service/model"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/service/v2/fs"
-	"go.uber.org/zap"
 
 	"github.com/labstack/echo/v4"
 )
@@ -55,12 +54,12 @@ func (s *LocalStorage) SetMerge(ctx echo.Context) error {
 	if m.Fstype != nil {
 		fstype = *m.Fstype
 	}
+
 	// expand source volume paths to source volumes
 	var sourceVolumes []*model2.Volume
 	if m.SourceVolumeUuids != nil {
 		volumesFromDB, err := service.MyService.Disk().GetSerialAllFromDB()
 		if err != nil {
-			logger.Error("failed to get serial disks from database", zap.Error(err))
 			message := err.Error()
 			return ctx.JSON(http.StatusInternalServerError, codegen.BaseResponse{Message: &message})
 		}
@@ -86,7 +85,6 @@ func (s *LocalStorage) SetMerge(ctx echo.Context) error {
 	merge, err := service.MyService.LocalStorage().GetFirstMergeFromDB(m.MountPoint)
 	if err != nil {
 		message := err.Error()
-		logger.Error("failed to get merge from database", zap.Error(err), zap.String("mount point", m.MountPoint))
 		return ctx.JSON(http.StatusInternalServerError, codegen.BaseResponse{Message: &message})
 	}
 
@@ -99,14 +97,11 @@ func (s *LocalStorage) SetMerge(ctx echo.Context) error {
 		}
 
 		if err := service.MyService.LocalStorage().CreateMerge(merge); err != nil {
-
 			message := err.Error()
-			logger.Error("failed to create merge", zap.Error(err), zap.String("mount point", m.MountPoint))
 			return ctx.JSON(http.StatusInternalServerError, codegen.BaseResponse{Message: &message})
 		}
 
 		if err := service.MyService.LocalStorage().CreateMergeInDB(merge); err != nil {
-			logger.Error("failed to create merge in database", zap.Error(err), zap.String("mount point", m.MountPoint))
 			message := err.Error()
 			return ctx.JSON(http.StatusInternalServerError, codegen.BaseResponse{Message: &message})
 		}
@@ -121,50 +116,29 @@ func (s *LocalStorage) SetMerge(ctx echo.Context) error {
 
 		if err := service.MyService.LocalStorage().UpdateMerge(merge); err != nil {
 			message := err.Error()
-			logger.Error("failed to update merge", zap.Error(err), zap.String("mount point", m.MountPoint))
 			return ctx.JSON(http.StatusInternalServerError, codegen.BaseResponse{Message: &message})
 		}
 
 		if err := service.MyService.LocalStorage().UpdateMergeSourcesInDB(merge); err != nil {
 			message := err.Error()
-			logger.Error("failed to update merge sources in database", zap.Error(err), zap.String("mount point", m.MountPoint))
 			return ctx.JSON(http.StatusInternalServerError, codegen.BaseResponse{Message: &message})
 		}
 	}
-	const messageStatus = common.ServiceName + ":merge_status"
-	result := MergeAdapterOut(*merge)
-	msg := make(map[string]interface{})
-	msg["mount_point"] = result.MountPoint
-	msg["source_base_path"] = result.SourceBasePath
-	msg["source_volume_uuids"] = result.SourceVolumeUuids
-	msg["fs_type"] = result.Fstype
-	msg["created_at"] = result.CreatedAt
-	msg["updated_at"] = result.UpdatedAt
 
-	if err := service.MyService.Notify().SendNotify(messageStatus, msg); err != nil {
-		logger.Error("error when sending notification", zap.Error(err), zap.String("message path", messageStatus), zap.Any("message", msg))
-	}
+	result := MergeAdapterOut(*merge)
 
 	return ctx.JSON(http.StatusOK, codegen.SetMergeResponseOK{
 		Data: &result,
 	})
 }
 func (s *LocalStorage) GetMergeInitStatus(ctx echo.Context) error {
-	status := codegen.Uninitialized
-	mountPoint := common.DefaultMountPoint
-
-	existingMerges, err := service.MyService.LocalStorage().GetMergeAllFromDB(&mountPoint)
-	if err != nil {
-		message := err.Error()
-		return ctx.JSON(http.StatusInternalServerError, codegen.BaseResponse{Message: &message})
+	if strings.ToLower(config.ServerInfo.EnableMergerFS) != "true" {
+		status := codegen.Uninitialized
+		return ctx.JSON(http.StatusOK, codegen.GetMergeInitStatusResponseOK{Data: &status})
+	} else {
+		status := codegen.Initialized
+		return ctx.JSON(http.StatusOK, codegen.GetMergeInitStatusResponseOK{Data: &status})
 	}
-
-	// check if /DATA is already a merge point
-	if len(existingMerges) > 0 {
-		status = codegen.Initialized
-	}
-	return ctx.JSON(http.StatusOK, codegen.GetMergeInitStatusResponseOK{Data: &status})
-
 }
 func (s *LocalStorage) InitMerge(ctx echo.Context) error {
 	var m codegen.MountPoint
@@ -177,10 +151,11 @@ func (s *LocalStorage) InitMerge(ctx echo.Context) error {
 		message := "mount point is empty"
 		return ctx.JSON(http.StatusBadRequest, codegen.ResponseBadRequest{Message: &message})
 	}
+
 	if strings.ToLower(config.ServerInfo.EnableMergerFS) != "true" {
 		if !file.CheckNotExist(m.MountPoint) {
 
-			dir, _ := os.ReadDir(constants.DefaultFilePath)
+			dir, _ := ioutil.ReadDir(constants.DefaultFilePath)
 			if len(dir) > 0 {
 				message := "Please make sure the /var/lib/casaos/files directory is empty"
 				return ctx.JSON(http.StatusBadRequest, codegen.ResponseBadRequest{Message: &message})

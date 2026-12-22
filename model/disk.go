@@ -51,24 +51,16 @@ type LSBLKModel struct {
 }
 
 type Drive struct {
-	Name           string         `json:"name"`
-	Size           uint64         `json:"size"`
-	Model          string         `json:"model"`
-	Health         string         `json:"health"`
-	Temperature    int            `json:"temperature"`
-	DiskType       string         `json:"disk_type"`
-	NeedFormat     bool           `json:"need_format"`
-	Serial         string         `json:"serial"`
-	Path           string         `json:"path"`
-	ChildrenNumber int            `json:"children_number"`
-	Children       []DiskChildren `json:"children"`
-	Supported      bool           `json:"supported"`
-}
-type DiskChildren struct {
-	Name      string `json:"name"`
-	Size      uint64 `json:"size"`
-	Format    string `json:"format"`
-	Supported bool   `json:"supported"`
+	Name           string `json:"name"`
+	Size           uint64 `json:"size"`
+	Model          string `json:"model"`
+	Health         string `json:"health"`
+	Temperature    int    `json:"temperature"`
+	DiskType       string `json:"disk_type"`
+	NeedFormat     bool   `json:"need_format"`
+	Serial         string `json:"serial"`
+	Path           string `json:"path"`
+	ChildrenNumber int    `json:"children_number"`
 }
 
 type USBDriveStatus struct {
