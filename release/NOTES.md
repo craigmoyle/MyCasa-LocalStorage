@@ -1,6 +1,6 @@
 # MyCasa-LocalStorage release notes
 
-## Unreleased: shell-command hardening (disk format / mount / umount)
+## v0.4.19: shell-command hardening (disk format / mount / umount)
 
 ### What was wrong
 The service runs as root. Device paths and mount points from JSON bodies were pasted into `bash -c` strings

@@ -6,7 +6,7 @@ Local storage service provides local storage and disk management to CasaOS: dete
 
 ## Version
 
-v0.4.18, based on upstream tag `v0.4.4`. Release: [v0.4.18](https://github.com/craigmoyle/MyCasa-LocalStorage/releases/tag/v0.4.18); asset `linux-amd64-casaos-local-storage-v0.4.18.tar.gz` (with a `.sha256` file next to it).
+v0.4.19, based on upstream tag `v0.4.4`. Release: [v0.4.19](https://github.com/craigmoyle/MyCasa-LocalStorage/releases/tag/v0.4.19); asset `linux-amd64-casaos-local-storage-v0.4.19.tar.gz` (with a `.sha256` file next to it).
 
 ## What MyCasa changed
 
@@ -15,7 +15,7 @@ v0.4.18, based on upstream tag `v0.4.4`. Release: [v0.4.18](https://github.com/c
 - Tests that a database made by the old binary opens with the new one (sqlite round trip and legacy DB).
 - The message bus spec used for code generation is pinned.
 - Reproducible build, release workflow, Dependabot, actions on Node 24. No OAuth credentials are baked in (upstream's build has none either).
-- Unreleased: device paths and mount points from API requests are validated and disk commands run without a shell, so an account token can no longer run commands as root through the format/mount/umount routes. Details in `release/NOTES.md`.
+- v0.4.19: device paths and mount points from API requests are validated and disk commands run without a shell, so an account token can no longer run commands as root through the format/mount/umount routes. Details in `release/NOTES.md`.
 
 ## Build
 
