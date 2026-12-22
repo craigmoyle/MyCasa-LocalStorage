@@ -42,5 +42,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Security rebuild of CasaOS-LocalStorage (see release/ for the build script)."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "Security rebuild of MyCasa-LocalStorage (see release/ for the build script)."
           gh release upload "$TAG" release/dist/*.tar.gz release/dist/*.sha256 --clobber
