@@ -10,9 +10,12 @@
 package v1
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/IceWhaleTech/CasaOS-Common/model"
@@ -21,11 +24,22 @@ import (
 	"go.uber.org/zap"
 
 	model1 "github.com/IceWhaleTech/CasaOS-LocalStorage/model"
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/validate"
 	model2 "github.com/IceWhaleTech/CasaOS-LocalStorage/service/model"
 
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/service"
 	"github.com/gin-gonic/gin"
 )
+
+// invalidParams answers 400 with the repo's usual error JSON (the reason goes into Data, like ShouldBind errors).
+// Validation failures are 400; anything else the checks hit (for example lsblk failing) is a 500.
+func invalidParams(c *gin.Context, err error) {
+	if !errors.Is(err, validate.ErrInvalid) {
+		c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.SERVICE_ERROR, Message: err.Error()})
+		return
+	}
+	c.JSON(http.StatusBadRequest, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS), Data: err.Error()})
+}
 
 func GetStorageList(c *gin.Context) {
 	system := c.Query("system")
@@ -154,12 +168,34 @@ func PostAddStorage(c *gin.Context) {
 		return
 	}
 
-	path := js["path"].(string)
-	name := js["name"].(string)
-	format := js["format"].(bool)
+	path, pathOK := js["path"].(string)
+	name, nameOK := js["name"].(string)
+	format, formatOK := js["format"].(bool)
 
-	if len(path) == 0 {
+	if !pathOK || !nameOK || !formatOK || len(path) == 0 {
 		c.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		return
+	}
+
+	if err := validate.DevicePath(path); err != nil {
+		invalidParams(c, err)
+		return
+	}
+	// name only becomes part of /mnt/<name>_...: reject anything the sanitizer would have to change, and "/"
+	if strings.Contains(name, "/") || validate.SanitizeName(name) != name {
+		invalidParams(c, fmt.Errorf("%w: name contains characters that are not allowed in a mount point", validate.ErrInvalid))
+		return
+	}
+	if err := validate.MountPointSyntax((&model1.LSBLKModel{Name: "x"}).GetMountPoint(name)); err != nil {
+		invalidParams(c, err)
+		return
+	}
+	check := service.MyService.Disk().CheckDevice
+	if format {
+		check = service.MyService.Disk().CheckWritableDevice
+	}
+	if err := check(path); err != nil {
+		invalidParams(c, err)
 		return
 	}
 	if _, ok := diskMap[path]; ok {
@@ -319,6 +355,22 @@ func PutFormatStorage(c *gin.Context) {
 		return
 	}
 
+	// Everything below is destructive: validate the device and the mount point before anything is unmounted or formatted.
+	if err := validate.DevicePath(path); err != nil {
+		invalidParams(c, err)
+		return
+	}
+	if mountPoint != "" {
+		if err := validate.MountPoint(mountPoint); err != nil {
+			invalidParams(c, err)
+			return
+		}
+	}
+	if err := service.MyService.Disk().CheckWritableDevice(path); err != nil {
+		invalidParams(c, err)
+		return
+	}
+
 	if _, ok := diskMap[path]; ok {
 		c.JSON(http.StatusInternalServerError, model.Result{Success: common_err.DISK_BUSYING, Message: common_err.GetMsg(common_err.DISK_BUSYING)})
 		return
@@ -335,8 +387,9 @@ func PutFormatStorage(c *gin.Context) {
 	}
 
 	if err := service.MyService.Disk().FormatDisk(path); err != nil {
-		delete(diskMap, path)
+		logger.Error("error when formatting storage", zap.Error(err), zap.String("path", path))
 		c.JSON(common_err.SERVICE_ERROR, model.Result{Success: common_err.FORMAT_ERROR, Message: common_err.GetMsg(common_err.FORMAT_ERROR)})
+		return
 	}
 	currentDisk := service.MyService.Disk().GetDiskInfo(path)
 	for diskInfo.UUID == currentDisk.UUID {
@@ -384,6 +437,15 @@ func DeleteStorage(c *gin.Context) {
 
 	if len(path) == 0 || len(mountPoint) == 0 {
 		c.JSON(common_err.CLIENT_ERROR, model.Result{Success: common_err.INVALID_PARAMS, Message: common_err.GetMsg(common_err.INVALID_PARAMS)})
+		return
+	}
+
+	if err := validate.DevicePath(path); err != nil {
+		invalidParams(c, err)
+		return
+	}
+	if err := validate.MountPoint(mountPoint); err != nil {
+		invalidParams(c, err)
 		return
 	}
 

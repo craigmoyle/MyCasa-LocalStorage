@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/mount"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/command"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/httper"
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/validate"
 	_ "github.com/rclone/rclone/backend/all"
 	"github.com/rclone/rclone/cmd/mountlib"
 	"github.com/rclone/rclone/fs"
@@ -155,7 +157,12 @@ func (s *storageStruct) CheckAndMountAll() error {
 
 	logger.Info("when CheckAndMountAll section", zap.Any("section", section))
 	for _, v := range section {
-		command.OnlyExec("umount /mnt/" + v)
+		// v is a remote name from the rclone config: pass it as one argument, never through a shell
+		if mp := filepath.Join("/mnt", v); validate.UnderRoots(mp) {
+			if _, err := command.Run(time.Minute, "umount", "--", mp); err != nil {
+				logger.Info("umount before remount failed (usually: not mounted)", zap.Error(err), zap.String("mount point", mp))
+			}
+		}
 		mountPoint, found := rconfig.LoadedData().GetValue(v, "mount_point")
 
 		if !found && len(mountPoint) == 0 {

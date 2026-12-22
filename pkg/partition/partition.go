@@ -3,9 +3,11 @@ package partition
 import (
 	"bytes"
 	"errors"
-	"os/exec"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/command"
 )
 
 type Partition struct {
@@ -138,21 +140,13 @@ func DeletePartition(rootDevice string, number int) error {
 }
 
 func executeCommand(name string, arg ...string) ([]byte, error) {
-	cmd := exec.Command(name, arg...)
-	println(cmd.String())
-
-	out, err := cmd.Output()
-	println(string(out))
-	if err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
-			message := string(exitError.Stderr)
-			println(message)
-			return nil, errors.New(message)
-		}
-		return nil, err
+	timeout := 2 * time.Minute
+	if strings.HasPrefix(name, "mkfs") {
+		timeout = 30 * time.Minute
 	}
-
-	return out, nil
+	out, err := command.Run(timeout, name, arg...)
+	println(string(out))
+	return out, err
 }
 
 func parsePARTXOutput(out []byte) map[string]map[string]string {
