@@ -1,5 +1,13 @@
 # MyCasa-LocalStorage release notes
 
+## Unreleased: the request log no longer carries `?token=`
+
+- The v2 router used Echo's default logger, which writes the whole request URI, so a token passed as `?token=` went into the
+  journal. `route/logger.go` (as in MyCasa core) logs the path only and redacts `token|key|password|secret|authorization=`.
+- The v1 (gin) router logs no requests in release mode. Outside it (`GIN_MODE`), CasaOS-Common's `WriteLog` logged the whole URL;
+  it is replaced by the redacting logger.
+- Tests: `route/logger_test.go` (failed on the old loggers first).
+
 ## v0.4.19: shell-command hardening (disk format / mount / umount)
 
 ### What was wrong

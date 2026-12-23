@@ -27,7 +27,7 @@ func InitV1Router() *gin.Engine {
 	r.Use(middleware.Cors())
 	r.Use(gzip.Gzip(gzip.DefaultCompression))
 	if ginMode != gin.ReleaseMode {
-		r.Use(middleware.WriteLog())
+		r.Use(ginLogger(logOutput))
 	}
 	r.GET("/v1/recover/:type", v1.GetRecoverStorage)
 	v1Group := r.Group("/v1")
