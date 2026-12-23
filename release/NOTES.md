@@ -1,6 +1,6 @@
 # MyCasa-LocalStorage release notes
 
-## Unreleased: the request log no longer carries `?token=`
+## v0.4.20: the request log no longer carries `?token=`
 
 - The v2 router used Echo's default logger, which writes the whole request URI, so a token passed as `?token=` went into the
   journal. `route/logger.go` (as in MyCasa core) logs the path only and redacts `token|key|password|secret|authorization=`.

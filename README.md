@@ -6,10 +6,11 @@ Local storage service provides local storage and disk management to CasaOS: dete
 
 ## Version
 
-v0.4.19, based on upstream tag `v0.4.4`. Release: [v0.4.19](https://github.com/craigmoyle/MyCasa-LocalStorage/releases/tag/v0.4.19); asset `linux-amd64-casaos-local-storage-v0.4.19.tar.gz` (with a `.sha256` file next to it).
+v0.4.20, based on upstream tag `v0.4.4`. Release: [v0.4.20](https://github.com/craigmoyle/MyCasa-LocalStorage/releases/tag/v0.4.20); asset `linux-amd64-casaos-local-storage-v0.4.20.tar.gz` (with a `.sha256` file next to it). Earlier: v0.4.19 (shell-command hardening).
 
 ## What MyCasa changed
 
+- **Request log (v0.4.20).** The request log no longer records the URL query, so a login token passed as `?token=` is not written to the journal.
 - Dependencies raised, Go 1.26.12 (Echo 4.16.x with `echo-jwt`, kin-openapi, x/*, grpc, rclone 1.75.1 and others). `pkg/mount` and `service/storage.go` were adapted to the rclone 1.75 types. No advisory counts are recorded for this component.
 - Echo 4.16 no longer reads `X-Forwarded-For` in `RealIP()` unless an extractor is set, so the v2 router sets `e.IPExtractor` (trusting only loopback). Regression tests cover it. The 401 response body of the old JWT middleware is kept.
 - Tests that a database made by the old binary opens with the new one (sqlite round trip and legacy DB).
