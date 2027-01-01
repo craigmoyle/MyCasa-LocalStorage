@@ -1,5 +1,9 @@
 # MyCasa-LocalStorage release notes
 
+## v0.4.21
+
+Redundant code removed: nothing you used changes.
+
 ## v0.4.20: the request log no longer carries `?token=`
 
 - The v2 router used Echo's default logger, which writes the whole request URI, so a token passed as `?token=` went into the

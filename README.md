@@ -6,7 +6,7 @@ Local storage service provides local storage and disk management to CasaOS: dete
 
 ## Version
 
-v0.4.20, based on upstream tag `v0.4.4`. Release: [v0.4.20](https://github.com/craigmoyle/MyCasa-LocalStorage/releases/tag/v0.4.20); asset `linux-amd64-casaos-local-storage-v0.4.20.tar.gz` (with a `.sha256` file next to it). Earlier: v0.4.19 (shell-command hardening).
+v0.4.21, based on upstream tag `v0.4.4`. Release: [v0.4.21](https://github.com/craigmoyle/MyCasa-LocalStorage/releases/tag/v0.4.21); asset `linux-amd64-casaos-local-storage-v0.4.21.tar.gz` (with a `.sha256` file next to it). Earlier: v0.4.19 (shell-command hardening).
 
 ## What MyCasa changed
 
