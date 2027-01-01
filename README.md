@@ -11,7 +11,8 @@ v0.4.20, based on upstream tag `v0.4.4`. Release: [v0.4.20](https://github.com/c
 ## What MyCasa changed
 
 - **Request log (v0.4.20).** The request log no longer records the URL query, so a login token passed as `?token=` is not written to the journal.
-- Dependencies raised, Go 1.26.12 (Echo 4.16.x with `echo-jwt`, kin-openapi, x/*, grpc, rclone 1.75.1 and others). `pkg/mount` and `service/storage.go` were adapted to the rclone 1.75 types. No advisory counts are recorded for this component.
+- Dependencies raised, Go 1.26.12 (Echo 4.16.x with `echo-jwt`, kin-openapi, x/*, grpc, and others). No advisory counts are recorded for this component.
+- Unused code removed (unreleased): the cloud-drive backend (`/v1/cloud`, `/v1/driver`, `/v1/recover`, rclone; the gateway already sent those paths to the MyCasa core service) and the migration tool and script for versions before 0.3.7.
 - Echo 4.16 no longer reads `X-Forwarded-For` in `RealIP()` unless an extractor is set, so the v2 router sets `e.IPExtractor` (trusting only loopback). Regression tests cover it. The 401 response body of the old JWT middleware is kept.
 - Tests that a database made by the old binary opens with the new one (sqlite round trip and legacy DB).
 - The message bus spec used for code generation is pinned.
