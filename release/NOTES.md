@@ -1,5 +1,9 @@
 # MyCasa-LocalStorage release notes
 
+## v0.4.22
+
+Security and data-safety fixes.
+
 ## v0.4.21
 
 Redundant code removed: nothing you used changes.
