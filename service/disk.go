@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	jsoniter "github.com/json-iterator/go"
@@ -202,6 +203,20 @@ func (d *diskService) FormatDisk(path string) error {
 	return nil
 }
 
+// removeMountPoint removes the folder a disk was mounted on, but only if it is empty.
+func removeMountPoint(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, syscall.ENOTEMPTY) {
+		logger.Info("mount point is not empty, leaving it", zap.String("path", path))
+		return nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	return err
+}
+
 // 移除挂载点,删除目录
 func (d *diskService) UmountPointAndRemoveDir(m model.LSBLKModel) error {
 	// never unmount and delete system mounts such as / or /boot, whatever lsblk reports
@@ -220,7 +235,7 @@ func (d *diskService) UmountPointAndRemoveDir(m model.LSBLKModel) error {
 			logger.Error("error when umounting partition", zap.Error(err), zap.String("path", m.Path), zap.String("mount point", m.MountPoint))
 			return err
 		}
-		if err := file.RMDir(m.MountPoint); err != nil {
+		if err := removeMountPoint(m.MountPoint); err != nil {
 			logger.Error("error when removing mount point directory", zap.Error(err), zap.String("path", m.Path), zap.String("mount point", m.MountPoint))
 			return err
 		}
@@ -232,7 +247,7 @@ func (d *diskService) UmountPointAndRemoveDir(m model.LSBLKModel) error {
 				logger.Error("error when umounting partition", zap.Error(err), zap.String("path", p.Path), zap.String("mount point", p.MountPoint))
 				return err
 			}
-			if err := file.RMDir(p.MountPoint); err != nil {
+			if err := removeMountPoint(p.MountPoint); err != nil {
 				logger.Error("error when removing mount point directory", zap.Error(err), zap.String("path", p.Path), zap.String("mount point", p.MountPoint))
 				return err
 			}
