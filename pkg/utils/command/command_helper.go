@@ -46,12 +46,6 @@ func OnlyExec(cmdStr string) (string, error) {
 	return string(buf), err
 }
 
-// ExecResultStr runs cmdStr through bash. Only for constant strings: never pass user input.
-func ExecResultStr(cmdStr string) (string, error) {
-	buf, err := DefaultRunner(context.Background(), "/bin/bash", "-c", cmdStr)
-	return string(buf), err
-}
-
 // exec smart
 func ExecSmartCTLByPath(path string) []byte {
 	//smartctl -i -n standby /dev/sdc  TODO:https://www.ippa.top/956.html

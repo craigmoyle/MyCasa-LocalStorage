@@ -68,31 +68,3 @@ func GetSource(fspath string) ([]string, error) {
 
 	return strings.Split(values["user.mergerfs.srcmounts"], ":"), nil
 }
-
-func AddSource(fspath string, source string) error {
-	ctrlfile := ControlFile(fspath)
-
-	key := "user.mergerfs.srcmounts"
-	value := []byte("+" + source)
-
-	return syscall.Setxattr(ctrlfile, key, value, 0)
-}
-
-func RemoveSource(fspath string, source string) error {
-	ctrlfile := ControlFile(fspath)
-
-	key := "user.mergerfs.srcmounts"
-	value := []byte("-" + source)
-
-	return syscall.Setxattr(ctrlfile, key, value, 0)
-}
-
-func AddPath(fspath string, path string) error {
-	ctrlfile := ControlFile(fspath)
-	return AddSource(ctrlfile, path)
-}
-
-func RemovePath(fspath string, path string) error {
-	ctrlfile := ControlFile(fspath)
-	return RemoveSource(ctrlfile, path)
-}

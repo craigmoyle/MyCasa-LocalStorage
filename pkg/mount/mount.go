@@ -35,14 +35,6 @@ func UmountByMountPoint(mountpoint string) error {
 	return nil
 }
 
-func UmountByDevice(device string) error {
-	if _, err := executeCommand("umount", "--force", "--verbose", "--quiet", "--recursive", "--", device); err != nil {
-		return err
-	}
-
-	return nil
-}
-
 func executeCommand(name string, arg ...string) ([]byte, error) {
 	timeout := 2 * time.Minute
 	if strings.HasPrefix(name, "mkfs") {
