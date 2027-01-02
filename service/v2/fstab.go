@@ -19,7 +19,7 @@ func (s *LocalStorageService) SaveToFStab(m codegen.Mount) error {
 		Dump:    0,
 		Pass:    fstab.PassDoNotCheck,
 	}, true); err != nil {
-		logger.Error("Error when trying to persist mount", zap.Error(err), zap.Any("mount", m))
+		logger.Error("Error when trying to persist mount", zap.Error(err), zap.String("mount point", m.MountPoint))
 		return err
 	}
 	return nil

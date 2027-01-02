@@ -66,27 +66,27 @@ func (s *LocalStorageService) Mount(m codegen.Mount) (*codegen.Mount, error) {
 		Type:       m.Fstype,
 	})
 	if err != nil {
-		logger.Error("Error when trying to get mounted volume", zap.Error(err), zap.Any("mount", m))
+		logger.Error("Error when trying to get mounted volume", zap.Error(err), zap.String("mount point", m.MountPoint))
 		return nil, err
 	}
 
 	if len(results) > 0 {
-		logger.Info("Volume is already mounted", zap.Any("mount", results[0]))
+		logger.Info("Volume is already mounted", zap.String("mount point", m.MountPoint))
 		return &results[0], ErrAlreadyMounted
 	}
 
 	// check if mountpoint is empty
 	logger.Info("checking if mount point exist", zap.String("mount point", m.MountPoint))
 	if empty, err := file.IsDirEmpty(m.MountPoint); err != nil {
-		logger.Error("error when trying to check if mount point is empty", zap.Error(err), zap.Any("mount", m))
+		logger.Error("error when trying to check if mount point is empty", zap.Error(err), zap.String("mount point", m.MountPoint))
 		return nil, err
 	} else if !empty {
-		logger.Error("mount point is not empty", zap.Any("mount", m))
+		logger.Error("mount point is not empty", zap.String("mount point", m.MountPoint))
 		return nil, ErrMountPointIsNotEmpty
 	}
 
 	if err := mount.Mount(*m.Source, m.MountPoint, m.Fstype, m.Options); err != nil {
-		logger.Error("error when trying to mount", zap.Error(err), zap.Any("mount", m))
+		logger.Error("error when trying to mount", zap.Error(err), zap.String("mount point", m.MountPoint))
 		return nil, err
 	}
 
@@ -103,7 +103,7 @@ func (s *LocalStorageService) Mount(m codegen.Mount) (*codegen.Mount, error) {
 	}
 
 	if len(results) > 1 {
-		logger.Error("More than one mount with same mount point and fstype found", zap.Any("mounts", results))
+		logger.Error("More than one mount with same mount point and fstype found", zap.String("mount point", m.MountPoint))
 	}
 
 	results[0] = *fs.PostMountAll(results[0])

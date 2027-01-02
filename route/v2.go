@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/IceWhaleTech/CasaOS-Common/external"
-	"github.com/IceWhaleTech/CasaOS-Common/utils/jwt"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/codegen"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/config"
 	v2 "github.com/IceWhaleTech/CasaOS-LocalStorage/route/v2"
@@ -26,6 +25,9 @@ var (
 	V2APIPath string
 	V2DocPath string
 )
+
+// seam for tests
+var getPublicKey = func() (*ecdsa.PublicKey, error) { return external.GetPublicKey(config.CommonInfo.RuntimePath) }
 
 func init() {
 	swagger, err := codegen.GetSwagger()
@@ -71,12 +73,8 @@ func InitV2Router() http.Handler {
 			return c.RealIP() == "::1" || c.RealIP() == "127.0.0.1"
 		},
 		ParseTokenFunc: func(c echo.Context, token string) (interface{}, error) {
-			// claims, code := jwt.Validate(token)
-			// if code != common_err.SUCCESS {
-			// 	return nil, echo.ErrUnauthorized
-			// }
-			valid, claims, err := jwt.Validate(token, func() (*ecdsa.PublicKey, error) { return external.GetPublicKey(config.CommonInfo.RuntimePath) })
-			if err != nil || !valid {
+			claims := accessClaims(token)
+			if claims == nil {
 				return nil, echo.ErrUnauthorized
 			}
 

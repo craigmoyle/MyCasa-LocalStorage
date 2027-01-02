@@ -1,15 +1,18 @@
-package command
+package command_test
 
 import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/command"
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/command/commandtest"
 )
 
 func TestRunUsesMinimalEnvironment(t *testing.T) {
 	t.Setenv("SECRET_FOR_TEST", "leak")
 
-	out, err := Run(5*time.Second, "env")
+	out, err := command.Run(5*time.Second, "env")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +25,7 @@ func TestRunUsesMinimalEnvironment(t *testing.T) {
 }
 
 func TestRunDoesNotInterpretArguments(t *testing.T) {
-	out, err := Run(5*time.Second, "echo", "--", "a; touch /tmp/should-not-exist $(id) `id`")
+	out, err := command.Run(5*time.Second, "echo", "--", "a; touch /tmp/should-not-exist $(id) `id`")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,10 +36,22 @@ func TestRunDoesNotInterpretArguments(t *testing.T) {
 
 func TestRunTimeout(t *testing.T) {
 	start := time.Now()
-	if _, err := Run(200*time.Millisecond, "sleep", "10"); err == nil {
+	if _, err := command.Run(200*time.Millisecond, "sleep", "10"); err == nil {
 		t.Fatal("expected a timeout error")
 	}
 	if time.Since(start) > 5*time.Second {
 		t.Fatal("timeout was not enforced")
+	}
+}
+
+// arguments can hold passwords (mount options), so they must not reach the journal.
+func TestRunPrintsNoArguments(t *testing.T) {
+	out := commandtest.Output(t, func() {
+		if _, err := command.Run(5*time.Second, "true", "-o", "password=S3CR3T"); err != nil {
+			panic(err)
+		}
+	})
+	if strings.Contains(out, "S3CR3T") {
+		t.Fatalf("arguments printed: %s", out)
 	}
 }
