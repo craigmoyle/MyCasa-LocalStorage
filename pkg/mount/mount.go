@@ -40,7 +40,6 @@ func executeCommand(name string, arg ...string) ([]byte, error) {
 	if strings.HasPrefix(name, "mkfs") {
 		timeout = 30 * time.Minute
 	}
-	out, err := command.Run(timeout, name, arg...)
-	println(string(out))
-	return out, err
+	// the output is not printed: mount helpers may echo the options, passwords included
+	return command.Run(timeout, name, arg...)
 }

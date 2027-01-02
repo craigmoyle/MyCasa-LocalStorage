@@ -18,7 +18,7 @@ var DefaultRunner Runner = execRunner
 func execRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = minimalEnv
-	println(cmd.String())
+	println(cmd.Path) // never the arguments: mount options carry passwords
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
 		return out, ctx.Err()
