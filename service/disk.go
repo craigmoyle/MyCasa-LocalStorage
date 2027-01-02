@@ -17,10 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	jsoniter "github.com/json-iterator/go"
-
 	"github.com/IceWhaleTech/CasaOS-Common/utils/constants"
-	"github.com/IceWhaleTech/CasaOS-Common/utils/file"
 	"github.com/IceWhaleTech/CasaOS-Common/utils/logger"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/codegen/message_bus"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/common"
@@ -30,6 +27,7 @@ import (
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/mount"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/partition"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/command"
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/file"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/validate"
 
 	"github.com/moby/sys/mountinfo"
@@ -79,7 +77,6 @@ const (
 
 var (
 	ErrVolumeWithEmptyUUID = errors.New("cannot save volume with empty uuid")
-	json2                  = jsoniter.ConfigCompatibleWithStandardLibrary
 )
 
 func (d *diskService) EnsureDefaultMergePoint() bool {
@@ -161,7 +158,7 @@ func (d *diskService) SmartCTL(path string) model.SmartctlA {
 		return m
 	}
 
-	err := json2.Unmarshal(buf, &m)
+	err := json.Unmarshal(buf, &m)
 	if err != nil {
 		logger.Error("failed to unmarshal json", zap.Error(err), zap.String("json", string(buf)))
 	}
@@ -871,8 +868,15 @@ func WalkDisk(rootBlk model.LSBLKModel, depth uint, shouldStopAt func(blk model.
 }
 
 func ParseBlockDevices(str []byte) ([]model.LSBLKModel, error) {
+	var output struct {
+		BlockDevices json.RawMessage `json:"blockdevices"`
+	}
+	if err := json.Unmarshal(str, &output); err != nil {
+		return nil, err
+	}
+
 	var blkList []model.LSBLKModel
-	if err := json2.Unmarshal([]byte(jsoniter.Get(str, "blockdevices").ToString()), &blkList); err != nil {
+	if err := json.Unmarshal(output.BlockDevices, &blkList); err != nil {
 		return nil, err
 	}
 

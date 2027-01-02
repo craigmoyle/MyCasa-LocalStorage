@@ -3,7 +3,7 @@ package model
 import (
 	"path/filepath"
 
-	"github.com/IceWhaleTech/CasaOS-Common/utils/file"
+	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/utils/file"
 	"github.com/IceWhaleTech/CasaOS-LocalStorage/pkg/validate"
 )
 
