@@ -39,3 +39,11 @@ func TestParseBlockDevices(t *testing.T) {
 	assert.Equal(t, blkList[0].FSAvail.String(), "965102444544")
 	assert.Equal(t, blkList[0].FSUsed.String(), "8229834752")
 }
+
+func TestParseBlockDevicesRejectsBadInput(t *testing.T) {
+	for _, in := range []string{``, `{`, `{}`, `{"blockdevices":{}}`} {
+		if _, err := ParseBlockDevices([]byte(in)); err == nil {
+			t.Errorf("%q: no error", in)
+		}
+	}
+}
