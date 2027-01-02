@@ -1,5 +1,9 @@
 # MyCasa-LocalStorage release notes
 
+## v0.4.23
+
+Private data folders, stronger password storage, account-only shares and UI fixes.
+
 ## v0.4.22
 
 Security and data-safety fixes.
