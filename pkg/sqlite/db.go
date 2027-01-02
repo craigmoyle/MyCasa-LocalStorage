@@ -2,10 +2,10 @@ package sqlite
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"time"
 
-	"github.com/IceWhaleTech/CasaOS-Common/utils/file"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 
@@ -133,16 +133,34 @@ func GetDBByFile(dbFile string) *gorm.DB {
 	return db.WithContext(ctx)
 }
 
+// makePrivate creates, or tightens on an existing box, the database directory (shared with the other
+// services) and the database so that only root can read them.
+func makePrivate(dir, dbFile string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil { // parents stay readable
+		return err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(dbFile, os.O_RDONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	return os.Chmod(dbFile, 0o600)
+}
+
 func GetGlobalDB(dbPath string) *gorm.DB {
 	if _gdb != nil {
 		return _gdb
 	}
 
-	if err := file.IsNotExistMkDir(dbPath); err != nil {
+	dbFile := filepath.Join(dbPath, "local-storage.db")
+	if err := makePrivate(dbPath, dbFile); err != nil {
 		panic(err)
 	}
 
-	_gdb = GetDBByFile(filepath.Join(dbPath, "local-storage.db"))
+	_gdb = GetDBByFile(dbFile)
 
 	return _gdb
 }
